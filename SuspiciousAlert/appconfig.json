@@ -1,8 +1,8 @@
 {
   "appName": "SuspicousAlert",
   "description": "Sus timer and manual chat scan toggle.",
-  "appUrl": "http://Borithel.Github.io/SuspiciousAlert/index.html",
-  "configUrl": "http://Borithel.Github.io/SuspiciousAlert/appconfig.json",
+  "appUrl": "https://borithel.github.io/SuspiciousAlert/SuspiciousAlert/index.html",
+  "configUrl": "https://borithel.github.io/SuspiciousAlert/SuspiciousAlert/appconfig.json",
   "defaultWidth": 280,
   "defaultHeight": 230,
   "minWidth": 220,
