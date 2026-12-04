@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SusAlert</title>
+  <style>
+    :root {
+      --bg: #12151a;
+      --panel: #1b2028;
+      --panel-2: #242b36;
+      --text: #eef2f7;
+      --muted: #9aa6b8;
+      --accent: #49b675;
+      --accent-stop: #c94a4a;
+      --accent-warn: #e5a93c;
+      --border: #303948;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 8px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Segoe UI, Tahoma, Geneva, Verdana, sans-serif;
+      font-size: 13px;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    .app { display: flex; flex-direction: column; gap: 8px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; }
+    .brand { font-weight: 700; }
+
+    .status-pill {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      color: var(--muted);
+    }
+
+    .status-pill.ok { color: #7ee2a8; }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .alert-banner {
+      background: #141922;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      text-align: center;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .alert-banner.flash {
+      background: #3d2c10;
+      border-color: var(--accent-warn);
+    }
+
+    .alert-now {
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 2px;
+    }
+
+    .alert-next {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .timer-row {
+      display: grid;
+      grid-template-columns: 40px 1fr 40px;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .timer-display {
+      text-align: center;
+      font-size: 24px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 0;
+    }
+
+    .encounter-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 6px;
+    }
+
+    .btn {
+      position: relative;
+      z-index: 2;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: var(--text);
+      background: var(--panel-2);
+      cursor: pointer;
+      font-weight: 600;
+      padding: 8px 10px;
+      pointer-events: auto;
+    }
+
+    .btn:hover:not(:disabled) { filter: brightness(1.15); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-icon { padding: 6px 0; font-size: 13px; }
+    .btn-start { background: #235337; border-color: var(--accent); }
+    .btn-stop { background: #592525; border-color: var(--accent-stop); }
+    .btn-fungus { background: #263954; border-color: #4f7ec2; width: 100%; }
+
+    .fungus-status {
+      font-size: 11px;
+      color: #9ec5ff;
+      text-align: center;
+      min-height: 15px;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .toggle-inline { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <span class="brand">SusAlert</span>
+      <span id="mode-status" class="status-pill ok">Ready</span>
+    </header>
+
+    <main class="panel">
+      <div id="alert-banner" class="alert-banner">
+        <div id="alert-now" class="alert-now">Press Start Encounter</div>
+        <div id="alert-next" class="alert-next">First mechanic at 00:15</div>
+      </div>
+
+      <div class="timer-row">
+        <button id="btn-dec" type="button" class="btn btn-icon" title="Subtract 1s">-1s</button>
+        <div id="timer-display" class="timer-display">00:00</div>
+        <button id="btn-inc" type="button" class="btn btn-icon" title="Add 1s">+1s</button>
+      </div>
+
+      <div class="encounter-controls">
+        <button id="btn-start" type="button" class="btn btn-start">Start Encounter</button>
+        <button id="btn-stop" type="button" class="btn btn-stop" disabled>Stop Encounter</button>
+        <button id="btn-reset" type="button" class="btn">Reset</button>
+      </div>
+
+      <button id="btn-fungus" type="button" class="btn btn-fungus">
+        Click when fungus dies
+      </button>
+      <div id="fungus-status" class="fungus-status"></div>
+
+      <div class="meta-row">
+        <label class="toggle-inline">
+          <input id="sound-enabled" type="checkbox" checked />
+          Sound alerts
+        </label>
+        <label class="toggle-inline">
+          <input id="prealert-enabled" type="checkbox" checked />
+          3s warning beep
+        </label>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const ROTATION = [
+        { name: "Red Sparkles (Move)", freq: 740 },
+        { name: "Sticky Fungus (Slime)", freq: 660 },
+        { name: "Green Sparkles (Move)", freq: 740 },
+        { name: "Blue Sparkles (Stun / Move)", freq: 820 },
+        { name: "Yellow / Mid Energy Fungus", freq: 920 }
+      ];
+
+      const state = {
+        seconds: 0,
+        running: false,
+        intervalId: null,
+        fungusRemaining: 0,
+        fungusId: null,
+        lastAlertSec: -1,
+        flashTimeout: null,
+        audioCtx: null
+      };
+
+      const el = {
+        modeStatus: document.getElementById("mode-status"),
+        alertBanner: document.getElementById("alert-banner"),
+        alertNow: document.getElementById("alert-now"),
+        alertNext: document.getElementById("alert-next"),
+        timerDisplay: document.getElementById("timer-display"),
+        btnDec: document.getElementById("btn-dec"),
+        btnInc: document.getElementById("btn-inc"),
+        btnStart: document.getElementById("btn-start"),
+        btnStop: document.getElementById("btn-stop"),
+        btnReset: document.getElementById("btn-reset"),
+        btnFungus: document.getElementById("btn-fungus"),
+        fungusStatus: document.getElementById("fungus-status"),
+        soundEnabled: document.getElementById("sound-enabled"),
+        prealertEnabled: document.getElementById("prealert-enabled")
+      };
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = String(Math.floor(s / 60)).padStart(2, "0");
+        const r = String(s % 60).padStart(2, "0");
+        return `${m}:${r}`;
+      }
+
+      function unlockAudio() {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!state.audioCtx) state.audioCtx = new Ctx();
+          if (state.audioCtx.state === "suspended") {
+            state.audioCtx.resume().catch(function () {});
+          }
+        } catch (_) {}
+      }
+
+      function beep(freq, ms) {
+        if (!el.soundEnabled.checked) return;
+        try {
+          unlockAudio();
+          if (!state.audioCtx) return;
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.value = freq || 780;
+          gain.gain.value = 0.08;
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start();
+          setTimeout(function () {
+            try { osc.stop(); } catch (_) {}
+          }, ms || 180);
+        } catch (_) {}
+      }
+
+      function flashBanner() {
+        el.alertBanner.classList.add("flash");
+        clearTimeout(state.flashTimeout);
+        state.flashTimeout = setTimeout(function () {
+          el.alertBanner.classList.remove("flash");
+        }, 1400);
+      }
+
+      function getUpcomingMechanic(sec) {
+        const nextStep = Math.floor(sec / 15) + 1;
+        const targetSec = nextStep * 15;
+        const item = ROTATION[(nextStep - 1) % ROTATION.length];
+        return {
+          targetSec: targetSec,
+          inSec: targetSec - sec,
+          name: item.name,
+          freq: item.freq
+        };
+      }
+
+      function evaluateAlerts() {
+        const sec = state.seconds;
+        const upcoming = getUpcomingMechanic(sec);
+
+        if (sec > 0 && sec % 15 === 0 && state.lastAlertSec !== sec) {
+          state.lastAlertSec = sec;
+          const current = ROTATION[(Math.floor(sec / 15) - 1) % ROTATION.length];
+          el.alertNow.textContent = `NOW: ${current.name}`;
+          el.alertNext.textContent = `Next in 15s: ${upcoming.name}`;
+          flashBanner();
+          beep(current.freq, 220);
+          return;
+        }
+
+        if (el.prealertEnabled.checked && upcoming.inSec === 3 && state.lastAlertSec !== sec) {
+          state.lastAlertSec = sec;
+          beep(520, 110);
+        }
+
+        if (sec === 0 && !state.running) {
+          el.alertNow.textContent = "Press Start Encounter";
+          el.alertNext.textContent = "First mechanic at 00:15";
+        } else {
+          el.alertNext.textContent = `Next in ${upcoming.inSec}s (${formatTime(upcoming.targetSec)}): ${upcoming.name}`;
+        }
+      }
+
+      function render() {
+        el.timerDisplay.textContent = formatTime(state.seconds);
+        el.btnStart.disabled = state.running;
+        el.btnStop.disabled = !state.running;
+        el.modeStatus.textContent = state.running ? "Active" : "Ready";
+        evaluateAlerts();
+      }
+
+      function startEncounter() {
+        if (state.running) return;
+        unlockAudio();
+        state.running = true;
+        el.alertNow.textContent = "Encounter active — watching timers";
+        state.intervalId = setInterval(function () {
+          state.seconds += 1;
+          render();
+        }, 1000);
+        render();
+      }
+
+      function stopEncounter() {
+        state.running = false;
+        if (state.intervalId) {
+          clearInterval(state.intervalId);
+          state.intervalId = null;
+        }
+        el.alertNow.textContent = "Encounter stopped";
+        render();
+      }
+
+      function resetEncounter() {
+        stopEncounter();
+        state.seconds = 0;
+        state.lastAlertSec = -1;
+        clearInterval(state.fungusId);
+        state.fungusId = null;
+        state.fungusRemaining = 0;
+        el.fungusStatus.textContent = "";
+        render();
+      }
+
+      function startFungusCountdown() {
+        unlockAudio();
+        clearInterval(state.fungusId);
+        state.fungusRemaining = 30;
+        el.fungusStatus.textContent = "Mid fungus respawns in 30s";
+        beep(880, 140);
+
+        state.fungusId = setInterval(function () {
+          state.fungusRemaining -= 1;
+          if (state.fungusRemaining === 3 && el.prealertEnabled.checked) {
+            beep(600, 100);
+          }
+          if (state.fungusRemaining <= 0) {
+            clearInterval(state.fungusId);
+            state.fungusId = null;
+            el.fungusStatus.textContent = "MID FUNGUS RESPAWNED!";
+            el.alertNow.textContent = "MID FUNGUS UP!";
+            flashBanner();
+            beep(980, 260);
+          } else {
+            el.fungusStatus.textContent = `Mid fungus respawns in ${state.fungusRemaining}s`;
+          }
+        }, 1000);
+      }
+
+      function bindButton(btn, handler) {
+        if (!btn) return;
+        let fired = false;
+        btn.addEventListener("pointerdown", function (e) {
+          if (btn.disabled) return;
+          e.preventDefault();
+          fired = true;
+          handler();
+          setTimeout(function () { fired = false; }, 120);
+        });
+        btn.addEventListener("click", function (e) {
+          if (btn.disabled) return;
+          e.preventDefault();
+          if (fired) return;
+          handler();
+        });
+      }
+
+      bindButton(el.btnDec, function () {
+        state.seconds = Math.max(0, state.seconds - 1);
+        state.lastAlertSec = -1;
+        render();
+      });
+
+      bindButton(el.btnInc, function () {
+        state.seconds += 1;
+        state.lastAlertSec = -1;
+        render();
+      });
+
+      bindButton(el.btnStart, startEncounter);
+      bindButton(el.btnStop, stopEncounter);
+      bindButton(el.btnReset, resetEncounter);
+      bindButton(el.btnFungus, startFungusCountdown);
+
+      render();
+    })();
+  </script>
+</body>
+</html>
